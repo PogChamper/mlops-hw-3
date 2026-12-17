@@ -1,0 +1,39 @@
+{
+  "run_id": "candidate-dev-20261217T233838Z",
+  "config": "candidate@479855d184",
+  "prompt": "system_v2@af85f22dc1",
+  "index": "idx@a77792d547",
+  "tools": "tools@80c4b0598f",
+  "model": "openai/gpt-4.1-mini",
+  "git": {
+    "commit": "49dfae7",
+    "dirty": false
+  },
+  "corpus_sha256": "69820e08330a781f",
+  "cases": [
+    "dev-01",
+    "dev-02",
+    "dev-03",
+    "dev-04",
+    "dev-06",
+    "dev-07",
+    "dev-08",
+    "dev-09",
+    "dev-10",
+    "dev-11",
+    "dev-12",
+    "dev-13",
+    "dev-14",
+    "dev-15",
+    "dev-16",
+    "dev-17",
+    "dev-18",
+    "dev-19",
+    "dev-21",
+    "dev-22",
+    "dev-23",
+    "dev-24"
+  ],
+  "started": "2026-12-17T23:38:38.802940+00:00",
+  "finished": "2026-12-17T23:39:29.542545+00:00"
+}

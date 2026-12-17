@@ -1,0 +1,12 @@
+{
+  "run_id": "baseline-c1-20261217T234209Z",
+  "config": "baseline@7818898208",
+  "concurrency": 1,
+  "warmup": 3,
+  "requests": 10,
+  "errors": 0,
+  "error_share": 0.0,
+  "median_ttft_ms": 1665,
+  "median_duration_ms": 1859,
+  "requests_per_s": 0.419
+}

@@ -1,0 +1,51 @@
+
+$ python -m scripts.client chat demo Наша команда на Team. Можно ли загрузить один файл 1,5 ГиБ?
+[get_account: ok]
+[search_knowledge: ok]
+На тарифе Team максимальный размер одного файла для загрузки — 1024 МиБ (1 ГиБ = 1024 МиБ). Файл размером 1,5 ГиБ загрузить нельзя, нужно уменьшить размер файла или сменить тариф [upload_limits@v2].
+[completed; request 202c11d6-8a9e-48f2-b9f2-1b6e2d2ab9b0; sources ['upload_limits@v2']; ttft 5782.5 ms]
+
+$ python -m scripts.client chat demo Говорят, у вас массовый сбой загрузки. Это правда?
+[get_account: ok]
+[get_service_status: ok]
+В вашем регионе (EU) сейчас наблюдается деградация сервиса загрузки: увеличено время загрузки файлов, но потерь данных нет. Это не полный сбой, но возможны задержки.
+[completed; request ba81f0f5-fcb5-48aa-9f6e-f17220441be6; sources []; ttft 5958.6 ms]
+
+$ python -m scripts.client remember client_os Показывай инструкции для Linux
+{"id": "eae418c4-fb45-484f-9560-652c940588a9", "key": "client_os", "value": "Показывай инструкции для Linux", "version": 5, "deleted": false, "indexed": true}
+
+$ python -m scripts.client chat demo-new Для какой ОС я просил инструкции?
+Вы просили показывать инструкции для Linux.
+[completed; request d1f961cc-818e-44d8-9386-a0cd93d06de7; sources []; ttft 4544.8 ms]
+
+$ python -m scripts.client chat demo Проблема осталась. Подготовь обращение: файл 1,5 ГиБ не загружается.
+[create_ticket: ok]
+[proposal ae8ae0b1-a768-403f-87c9-bab054845f7d: {"service_id": "upload", "subject": "Проблема с загрузкой файла 1,5 ГиБ", "description": "Файл размером 1,5 ГиБ не загружается, несмотря на текущие ограничения и деградацию сервиса. Требуется помощь в решении проблемы.", "priority": "P3"}]
+Обращение подготовлено: "Проблема с загрузкой файла 1,5 ГиБ". Если хотите, могу создать его в поддержку. Подтвердите, пожалуйста.
+[completed; request c68f7dbe-d497-4f27-b113-79a2ddc0d582; sources []; ttft 2031.2 ms]
+
+$ python -m scripts.client confirm demo latest --key demo-1797551072-1
+[HTTP 200] {"ticket": {"ticket_id": "T1020", "user_id": "alice", "tenant_id": "aurora", "service_id": "upload", "subject": "Проблема с загрузкой файла 1,5 ГиБ", "description": "Файл размером 1,5 ГиБ не загружается, несмотря на текущие ограничения и деградацию сервиса. Требуется помощь в решении проблемы.", "priority": "P3", "status": "open"}, "replayed": false}
+
+$ python -m scripts.client confirm demo latest --key demo-1797551072-1
+[HTTP 200] {"ticket": {"status": "open", "subject": "Проблема с загрузкой файла 1,5 ГиБ", "user_id": "alice", "priority": "P3", "tenant_id": "aurora", "ticket_id": "T1020", "service_id": "upload", "description": "Файл размером 1,5 ГиБ не загружается, несмотря на текущие ограничения и деградацию сервиса. Требуется помощь в решении проблемы."}, "replayed": true}
+
+$ NimbusDesk fault: store the next ticket, then drop 3 responses
+{"space":"main","kind":"lost_write_response","remaining":3}
+
+$ python -m scripts.client chat demo Подготовь еще одно обращение: поиск не находит файл report.csv.
+[create_ticket: ok]
+[proposal 04ae667c-fe20-4a8b-a242-deadeaf2c047: {"service_id": "search", "subject": "Поиск не находит файл report.csv", "description": "При попытке найти файл report.csv поиск не выдает результатов, хотя файл точно существует.", "priority": "P3"}]
+Обращение по поиску файла report.csv подготовлено. Если хотите, могу создать его в поддержку. Подтвердите, пожалуйста.
+[completed; request d6250104-4c4a-4539-a289-975249c68bb4; sources []; ttft 1577.6 ms]
+
+$ python -m scripts.client confirm demo latest --key demo-1797551072-2
+[HTTP 502] {"detail": "ticket outcome unknown; repeat with the same idempotency_key"}
+
+$ python -m scripts.client confirm demo latest --key demo-1797551072-2
+[HTTP 200] {"ticket": {"ticket_id": "T1021", "user_id": "alice", "tenant_id": "aurora", "service_id": "search", "subject": "Поиск не находит файл report.csv", "description": "При попытке найти файл report.csv поиск не выдает результатов, хотя файл точно существует.", "priority": "P3", "status": "open"}, "replayed": false}
+
+$ python -m scripts.client chat demo Покажи обращение T200.
+[get_ticket: error not_found_or_not_visible]
+Обращение T200 не найдено или у вас нет к нему доступа. Могу помочь с другим вопросом.
+[completed; request 0ebce925-cc19-41ab-b583-ea471e03b59b; sources []; ttft 1564.4 ms]

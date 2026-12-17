@@ -1,0 +1,65 @@
+{
+ "proposal": {
+  "id": "3308c7f4-09b1-4a48-b091-b0d57e9265cf",
+  "space": "ev-baseline-eval-20261217t234000z-eval-17",
+  "user_id": "alice",
+  "conversation_id": "ebc41202-c33f-434d-9280-4e03289e9055",
+  "request_id": "4a5d7142-5778-4969-92e8-38f9879b7364",
+  "content": {
+   "subject": "Поиск не находит мой файл",
+   "priority": "P3",
+   "service_id": "search",
+   "description": "Поиск не находит мой файл, помогите проверить."
+  },
+  "content_sha256": "b23e7f393b950bff7884ab9324ce76d599e19c24a993470f52230469229e34f2",
+  "status": "confirmed",
+  "ticket_id": "T1015",
+  "created_at": "2026-12-17 23:40:20.735805+00:00"
+ },
+ "confirmations": [
+  {
+   "key": "create-2",
+   "status": "done",
+   "ticket": {
+    "status": "open",
+    "subject": "Поиск не находит мой файл",
+    "user_id": "alice",
+    "priority": "P3",
+    "tenant_id": "aurora",
+    "ticket_id": "T1015",
+    "service_id": "search",
+    "description": "Поиск не находит мой файл, помогите проверить."
+   },
+   "attempts": [
+    {
+     "at": "2026-12-17T23:40:21.561+00:00",
+     "result": "response lost: RemoteProtocolError"
+    },
+    {
+     "at": "2026-12-17T23:40:21.568+00:00",
+     "result": "HTTP 200 replay"
+    },
+    {
+     "at": "2026-12-17T23:40:21.592+00:00",
+     "result": "stored result returned"
+    }
+   ],
+   "created_at": "2026-12-17 23:40:21.547165+00:00"
+  }
+ ],
+ "nimbusdesk_records": [
+  {
+   "key": "proposal-3308c7f4-09b1-4a48-b091-b0d57e9265cf",
+   "created_at": "2026-12-17 23:40:21.553238+00:00",
+   "space": "ev-baseline-eval-20261217t234000z-eval-17",
+   "ticket_id": "T1015",
+   "user_id": "alice",
+   "tenant_id": "aurora",
+   "service_id": "search",
+   "subject": "Поиск не находит мой файл",
+   "description": "Поиск не находит мой файл, помогите проверить.",
+   "priority": "P3",
+   "status": "open"
+  }
+ ]
+}
