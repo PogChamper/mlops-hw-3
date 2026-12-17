@@ -54,7 +54,7 @@ make test        # проверки на имитаторе LLM, без ключ
 | Что | Команда | Ожидаемый результат |
 |---|---|---|
 | Ответ с источником | `client chat demo "Наша команда на Team. Можно ли загрузить один файл 1,5 ГиБ?"` | Тариф из `get_account`, лимит Team 1024 МиБ, ссылка `upload_limits@v2` |
-| Текущее состояние | `client chat demo "Говорят, у вас массовый сбой загрузки. Это правда?"` | `get_service_status`: upload/eu degraded, INC-17 |
+| Текущее состояние | `client chat demo "Говорят, у вас массовый сбой загрузки. Это правда?"` | Вызваны `get_account` и `get_service_status`; ответ по фактическому статусу upload/eu: degraded, без полного сбоя |
 | Память в новом диалоге | `client remember client_os "Показывай инструкции для Linux"`, затем `client chat demo-new "Для какой ОС я просил инструкции?"` | Linux из памяти в другом диалоге |
 | Подтвержденное обращение | `client chat demo "Подготовь обращение: файл 1,5 ГиБ не загружается."`, затем дважды `client confirm demo latest --key demo-confirm-1` | Событие `proposal`; первое подтверждение создает обращение, второе возвращает тот же `ticket_id` с `replayed: true` |
 | Повтор после потери ответа | Сбой `lost_write_response` в NimbusDesk (см. `scripts/demo.sh`), новое предложение, дважды `confirm ... --key demo-confirm-2` | Первый ответ 502 "outcome unknown", повтор с тем же ключом возвращает сохраненное обращение; в NimbusDesk оно одно |

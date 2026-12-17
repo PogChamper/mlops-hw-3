@@ -49,9 +49,10 @@ def chat(http, user: str, session: str, text: str) -> None:
             elif event == "proposal":
                 print(f"[proposal {data['proposal_id']}: {json.dumps(data['content'], ensure_ascii=False)}]")
             elif event == "finish":
+                sources = [f"{s['document_id']}@v{s['version']}" + ("" if s["retrieved"] else " (not found by search)")
+                           for s in data["sources"]]
                 print(f"\n[{data['status']}{' ' + data['message'] if data.get('message') else ''}; "
-                      f"request {data['request_id']}; sources {[f'{s['document_id']}@v{s['version']}' for s in data['sources']]}; "
-                      f"ttft {data['ttft_ms']} ms]")
+                      f"request {data['request_id']}; sources {sources}; ttft {data['ttft_ms']} ms]")
 
 
 def confirm(http, user: str, session: str, proposal: str, key: str) -> None:
