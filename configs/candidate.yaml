@@ -1,0 +1,28 @@
+name: candidate
+prompt: prompts/system_v2.md
+
+model:
+  id: openai/gpt-4.1-mini
+  temperature: 0.2
+  seed: 7
+  max_output_tokens: 700
+
+retrieval:
+  top_k: 4
+  max_chunk_chars: 800
+
+memory:
+  top_k: 3
+
+context:
+  max_input_tokens: 6000
+  history_messages: 8
+
+limits:
+  max_steps: 5
+  max_tool_calls: 6
+  max_repeated_tool_calls: 1
+  request_timeout_s: 90
+  llm_attempt_timeout_s: 30
+  llm_max_retries: 2
+  tool_timeout_s: 5

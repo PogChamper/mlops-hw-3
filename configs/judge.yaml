@@ -1,0 +1,6 @@
+# Semantic marks for required facts and free-text conditions; another model family than the agent.
+model: anthropic/claude-haiku-5.5
+temperature: 0
+# The model spends part of the output on hidden reasoning.
+max_output_tokens: 3000
+prompt: prompts/judge_v1.md

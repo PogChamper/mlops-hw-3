@@ -1,0 +1,8 @@
+embedding_model: google/embeddinggemma-300m
+# embeddinggemma retrieval prompts from its model card.
+query_prefix: "task: search result | query: "
+passage_template: "title: {title} | text: {text}"
+chunk_chars: 500
+chunk_overlap_sentences: 1
+knowledge_collection: knowledge
+memory_collection: memory

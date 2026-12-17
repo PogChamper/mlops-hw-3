@@ -1,0 +1,110 @@
+name: nimbus-hw3
+
+x-app: &app
+  image: nimbus-hw3:0.1.0
+  depends_on:
+    postgres: {condition: service_healthy}
+    qdrant: {condition: service_healthy}
+    domain: {condition: service_healthy}
+  command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+    interval: 5s
+    retries: 30
+  # Configs are mounted, so switching CONFIG is a restart, not a rebuild.
+  # The embedding model is downloaded on first start and kept in the models volume.
+  volumes: ["./configs:/srv/configs:ro", "models:/opt/fastembed"]
+  restart: unless-stopped
+
+x-app-env: &app-env
+  APP_DATABASE_URL: postgresql://nimbus:${POSTGRES_PASSWORD}@postgres:5432/app
+  QDRANT_URL: http://qdrant:6333
+  DOMAIN_URL: http://domain:8001
+  ADMIN_TOKEN: ${ADMIN_TOKEN}
+  FAULT_INJECTION: "1"
+  HF_TOKEN: ${HF_TOKEN:-}
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: nimbus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nimbus", "-d", "app"]
+      interval: 3s
+      retries: 30
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    volumes: [qdrant:/qdrant/storage]
+    ports: ["127.0.0.1:6333:6333"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 3s
+      retries: 30
+    restart: unless-stopped
+
+  domain:
+    image: nimbus-hw3:0.1.0
+    build: .
+    depends_on:
+      postgres: {condition: service_healthy}
+    command: uvicorn domain.main:asgi --host 0.0.0.0 --port 8001
+    environment:
+      DOMAIN_DATABASE_URL: postgresql://nimbus:${POSTGRES_PASSWORD}@postgres:5432/domain
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      FAULT_INJECTION: "1"
+      STATE_FILE: /srv/data/service_state.json
+    ports: ["127.0.0.1:8001:8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    <<: *app
+    environment:
+      <<: *app-env
+      AGENT_CONFIG: ${AGENT_CONFIG:-baseline}
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_API_KEY: ${LLM_API_KEY}
+    ports: ["127.0.0.1:8000:8000"]
+
+  # Test stand: same image against the LLM simulator, no paid calls.
+  llm-sim:
+    image: nimbus-hw3:0.1.0
+    profiles: [test]
+    command: uvicorn sim.llm_sim:app --host 0.0.0.0 --port 8080
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/v1/models')"]
+      interval: 3s
+      retries: 30
+
+  app-sim:
+    <<: *app
+    profiles: [test]
+    depends_on:
+      postgres: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+      domain: {condition: service_healthy}
+      llm-sim: {condition: service_healthy}
+    environment:
+      <<: *app-env
+      AGENT_CONFIG: test
+      LLM_BASE_URL: http://llm-sim:8080/v1
+      LLM_API_KEY: sim-key-not-secret
+    ports: ["127.0.0.1:8090:8000"]
+    restart: "no"
+
+volumes:
+  pgdata:
+  qdrant:
+  models:

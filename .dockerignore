@@ -1,0 +1,7 @@
+.git
+.venv
+.env
+results
+reports
+.serena
+**/__pycache__
