@@ -4,7 +4,6 @@ import json
 import subprocess
 import threading
 import time
-import uuid
 
 import httpx
 
@@ -153,7 +152,7 @@ def test_only_own_tickets_are_visible(space, dom):
 
 
 def test_index_holds_current_public_documents_and_follows_updates(http):
-    coll = f"test_{uuid.uuid4().hex[:8]}"
+    coll = "test_index_probe"
     doc = {"document_id": "probe", "title": "Проба", "scope": "public", "tenant_id": None, "source_kind": "manual"}
     v1 = [doc | {"version": 1, "status": "current", "text": "Пробный лимит равен 7 файлам в час."},
           doc | {"document_id": "probe_tenant", "version": 1, "status": "current", "scope": "tenant",
