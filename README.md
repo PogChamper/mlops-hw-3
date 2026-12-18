@@ -19,7 +19,8 @@ make test      # имитатор LLM, ключ не нужен
 429 от Hugging Face задайте `HF_TOKEN` в окружении. Для `make eval`, `make load` и `make demo` впишите
 `LLM_API_KEY` в `.env` и повторите `make up`. Нужен OpenAI-совместимый API с потоковым ответом, вызовом
 инструментов и `usage` в потоке, контекст от 8 тыс. токенов; использована `openai/gpt-4.1-mini` через
-`https://api.vsellm.ru/v1`.
+`https://api.vsellm.ru/v1`. Имена моделей в `configs/*.yaml` даны в формате агрегатора, так же они называются на
+OpenRouter; для `https://api.openai.com/v1` замените `model.id` на `gpt-4.1-mini`.
 
 | Команда | Результат |
 |---|---|

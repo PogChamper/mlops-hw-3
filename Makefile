@@ -10,14 +10,16 @@ WARMUP ?= 3
 .PHONY: up health seed test eval load switch demo trace down clean
 
 # First run: random tokens and DB password; LLM_API_KEY stays empty until you set it.
+# sed -i.bak works with both GNU and BSD (macOS) sed.
 .env:
 	cp .env.example .env
 	for v in TOKEN_ALICE TOKEN_ANTON TOKEN_OLGA TOKEN_BORIS ADMIN_TOKEN POSTGRES_PASSWORD; do \
-		sed -i "s|^$$v=$$|$$v=$$(openssl rand -hex 16)|" .env; done
+		sed -i.bak "s|^$$v=$$|$$v=$$(openssl rand -hex 16)|" .env; done
+	rm -f .env.bak
 	chmod 600 .env
 
 up: .env
-	sed -i "s|^AGENT_CONFIG=.*|AGENT_CONFIG=$(CONFIG)|" .env
+	sed -i.bak "s|^AGENT_CONFIG=.*|AGENT_CONFIG=$(CONFIG)|" .env && rm -f .env.bak
 	$(COMPOSE) up -d --build --wait
 
 health:
@@ -38,7 +40,7 @@ load: switch
 
 # Restart only the agent with another config; dialogs and indexes stay in the volumes.
 switch:
-	sed -i "s|^AGENT_CONFIG=.*|AGENT_CONFIG=$(CONFIG)|" .env
+	sed -i.bak "s|^AGENT_CONFIG=.*|AGENT_CONFIG=$(CONFIG)|" .env && rm -f .env.bak
 	$(COMPOSE) up -d --wait --no-deps --force-recreate app
 
 demo:
