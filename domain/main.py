@@ -1,5 +1,3 @@
-"""NimbusDesk domain API: accounts, service statuses and tickets over service_state.json."""
-
 import asyncio
 import hashlib
 import json
@@ -17,7 +15,6 @@ from pydantic import BaseModel, Field
 
 STATE_FILE = Path(os.environ.get("STATE_FILE", "data/service_state.json"))
 ADMIN_TOKEN = os.environ["ADMIN_TOKEN"]
-FAULT_INJECTION = os.environ.get("FAULT_INJECTION") == "1"
 FAULT_KINDS = {"lost_write_response", "tool_error", "tool_timeout"}
 
 pool = AsyncConnectionPool(os.environ["DOMAIN_DATABASE_URL"], open=False, kwargs={"row_factory": dict_row})
@@ -81,8 +78,6 @@ def admin(x_admin_token: Annotated[str | None, Header()] = None) -> None:
 
 
 async def take_fault(space: str, kind: str) -> bool:
-    if not FAULT_INJECTION:
-        return False
     async with pool.connection() as conn:
         cur = await conn.execute(
             "update faults set remaining = remaining - 1 where space = %s and kind = %s and remaining > 0 returning 1",
@@ -191,9 +186,10 @@ async def create_ticket(
         if await cur.fetchone() is None:
             raise HTTPException(422, "unknown service_id")
         cur = await conn.execute(
-            "insert into tickets (space, ticket_id, user_id, tenant_id, service_id, subject, description, priority, status)"
-            " values (%s, 'T' || nextval('ticket_seq'), %s, %s, %s, %s, %s, %s, 'open') returning *",
-            (ident.space, ident.user_id, ident.tenant_id, body.service_id, body.subject, body.description, body.priority),
+            "insert into tickets (space, ticket_id, user_id, tenant_id, service_id, subject, description, priority,"
+            " status) values (%s, 'T' || nextval('ticket_seq'), %s, %s, %s, %s, %s, %s, 'open') returning *",
+            (ident.space, ident.user_id, ident.tenant_id, body.service_id, body.subject, body.description,
+             body.priority),
         )
         ticket = await cur.fetchone()
         await conn.execute(
@@ -232,7 +228,8 @@ async def seed_space(space: str, body: SpaceIn) -> dict:
         for a in state["accounts"]:
             await conn.execute(
                 "insert into accounts values (%s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
-                (space, a["tenant_id"], a["name"], a["plan"], a["region"], a["storage_used_gib"], a["storage_limit_gib"]),
+                (space, a["tenant_id"], a["name"], a["plan"], a["region"], a["storage_used_gib"],
+                 a["storage_limit_gib"]),
             )
         for s in state["service_statuses"]:
             await conn.execute(
@@ -241,8 +238,8 @@ async def seed_space(space: str, body: SpaceIn) -> dict:
             )
         for t in state["tickets"]:
             await conn.execute(
-                "insert into tickets (space, ticket_id, user_id, tenant_id, service_id, subject, description, priority, status)"
-                " values (%s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
+                "insert into tickets (space, ticket_id, user_id, tenant_id, service_id, subject, description,"
+                " priority, status) values (%s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
                 (space, t["ticket_id"], t["user_id"], t["tenant_id"], t["service_id"], t["subject"],
                  t["description"], t["priority"], t["status"]),
             )
@@ -255,13 +252,12 @@ async def seed_space(space: str, body: SpaceIn) -> dict:
 
 @app.post("/admin/spaces/{space}/faults", dependencies=[Depends(admin)])
 async def set_fault(space: str, body: FaultIn) -> dict:
-    if not FAULT_INJECTION:
-        raise HTTPException(409, "fault injection is disabled")
     if body.kind not in FAULT_KINDS:
         raise HTTPException(422, f"kind must be one of {sorted(FAULT_KINDS)}")
     async with pool.connection() as conn:
         await conn.execute(
-            "insert into faults values (%s, %s, %s) on conflict (space, kind) do update set remaining = excluded.remaining",
+            "insert into faults values (%s, %s, %s)"
+            " on conflict (space, kind) do update set remaining = excluded.remaining",
             (space, body.kind, body.count),
         )
     return {"space": space, "kind": body.kind, "remaining": body.count}

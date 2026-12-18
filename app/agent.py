@@ -247,7 +247,8 @@ async def call_tool(state: RequestState, ctx: tools.ToolContext, call: dict, ste
     name = call["name"]
     await state.emit("tool", {"name": name, "status": "started"})
     if duplicate:
-        outcome = tools.ToolOutcome("rejected", None, error="duplicate_call: the same call was already made in this request")
+        outcome = tools.ToolOutcome(
+            "rejected", None, error="duplicate_call: the same call was already made in this request")
     else:
         outcome = await tools.execute(ctx, name, call["arguments"])
     await db.execute(

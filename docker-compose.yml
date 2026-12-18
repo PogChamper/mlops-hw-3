@@ -11,6 +11,8 @@ x-app: &app
     test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
     interval: 5s
     retries: 30
+    # The first start downloads the embedding model (1.2 GB).
+    start_period: 15m
   # Configs are mounted, so switching CONFIG is a restart, not a rebuild.
   # The embedding model is downloaded on first start and kept in the models volume.
   volumes: ["./configs:/srv/configs:ro", "models:/opt/fastembed"]
@@ -21,7 +23,6 @@ x-app-env: &app-env
   QDRANT_URL: http://qdrant:6333
   DOMAIN_URL: http://domain:8001
   ADMIN_TOKEN: ${ADMIN_TOKEN}
-  FAULT_INJECTION: "1"
   HF_TOKEN: ${HF_TOKEN:-}
 
 services:
@@ -60,7 +61,6 @@ services:
     environment:
       DOMAIN_DATABASE_URL: postgresql://nimbus:${POSTGRES_PASSWORD}@postgres:5432/domain
       ADMIN_TOKEN: ${ADMIN_TOKEN}
-      FAULT_INJECTION: "1"
       STATE_FILE: /srv/data/service_state.json
     ports: ["127.0.0.1:8001:8001"]
     healthcheck:

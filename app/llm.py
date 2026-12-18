@@ -47,7 +47,7 @@ def estimate_tokens(payload: dict) -> int:
 
 
 def build_payload(cfg: AgentCfg, messages: list[dict], tools: list[dict]) -> dict:
-    payload = {
+    return {
         "model": cfg.model.id,
         "messages": messages,
         "tools": tools,
@@ -55,10 +55,8 @@ def build_payload(cfg: AgentCfg, messages: list[dict], tools: list[dict]) -> dic
         "stream_options": {"include_usage": True},
         "temperature": cfg.model.temperature,
         "max_tokens": cfg.model.max_output_tokens,
+        "seed": cfg.model.seed,
     }
-    if cfg.model.seed is not None:
-        payload["seed"] = cfg.model.seed
-    return payload
 
 
 def retry_delay(attempt: int, retry_after: str | None) -> float:

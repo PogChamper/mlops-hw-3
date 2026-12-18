@@ -1,6 +1,5 @@
-"""Agent HTTP API: conversations with SSE answers, memory, ticket proposals and their confirmation."""
-
 import asyncio
+import secrets
 import json
 import time
 import uuid
@@ -71,7 +70,7 @@ class FaultIn(BaseModel, extra="forbid"):
 
 
 def admin(x_admin_token: Annotated[str | None, Header()] = None) -> None:
-    if not Env.admin_token or x_admin_token != Env.admin_token:
+    if not x_admin_token or not secrets.compare_digest(x_admin_token, Env.admin_token):
         raise HTTPException(403, "admin token required")
 
 
@@ -119,17 +118,19 @@ async def ready() -> dict:
         resp.raise_for_status()
         return {"model": agent_config().model.id}
 
-    await asyncio.gather(probe("postgres", pg()), probe("qdrant", qdrant()), probe("domain", dom()), probe("llm", llm()))
+    await asyncio.gather(probe("postgres", pg()), probe("qdrant", qdrant()), probe("domain", dom()),
+                         probe("llm", llm()))
     cfg = agent_config()
-    return {"ready": all(checks[k]["ok"] for k in ("postgres", "qdrant", "domain")), "llm_available": checks["llm"]["ok"],
-            "config": cfg.version, "prompt": cfg.prompt_version, "index": index_config().version,
-            "tools": TOOL_SCHEMA_VERSION, "checks": checks}
+    return {"ready": all(checks[k]["ok"] for k in ("postgres", "qdrant", "domain")),
+            "llm_available": checks["llm"]["ok"], "config": cfg.version, "prompt": cfg.prompt_version,
+            "index": index_config().version, "tools": TOOL_SCHEMA_VERSION, "checks": checks}
 
 
 @app.post("/v1/conversations", status_code=201)
 async def create_conversation(ident: Me) -> dict:
     cid = uuid.uuid4()
-    await db.execute("insert into conversations (id, space, user_id) values (%s, %s, %s)", (cid, ident.space, ident.user_id))
+    await db.execute("insert into conversations (id, space, user_id) values (%s, %s, %s)",
+                     (cid, ident.space, ident.user_id))
     return {"id": str(cid)}
 
 
@@ -187,7 +188,7 @@ async def post_message(conversation_id: uuid.UUID, body: MessageIn, ident: Me):
                 if event == "finish":
                     break
         finally:
-            # Client gone: stop the agent loop instead of letting it run on.
+            # Client gone: cancel the agent.
             if not task.done():
                 task.cancel()
 
@@ -197,8 +198,8 @@ async def post_message(conversation_id: uuid.UUID, body: MessageIn, ident: Me):
 @app.get("/v1/requests/{request_id}")
 async def get_request(request_id: uuid.UUID, ident: Me) -> dict:
     row = await db.fetch_one(
-        "select id, conversation_id, status, stop_reason, error, config_version, context_meta, partial_text, ttft_ms, duration_ms,"
-        " llm_calls, llm_retries, tool_calls, input_tokens, output_tokens, created_at, finished_at"
+        "select id, conversation_id, status, stop_reason, error, config_version, context_meta, partial_text, ttft_ms,"
+        " duration_ms, llm_calls, llm_retries, tool_calls, input_tokens, output_tokens, created_at, finished_at"
         " from requests where id = %s and space = %s and user_id = %s",
         (request_id, ident.space, ident.user_id),
     )
@@ -256,8 +257,6 @@ async def admin_search(body: SearchIn) -> dict:
 
 @app.post("/admin/spaces/{space}/faults", dependencies=[Depends(admin)])
 async def set_fault(space: str, body: FaultIn) -> dict:
-    if not Env.fault_injection:
-        raise HTTPException(409, "fault injection is disabled")
     if body.kind not in APP_FAULTS:
         raise HTTPException(422, f"kind must be one of {sorted(APP_FAULTS)}")
     if body.enabled:

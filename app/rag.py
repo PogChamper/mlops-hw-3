@@ -1,6 +1,5 @@
 """Knowledge index: current public documents only, one point per chunk with a deterministic id."""
 
-import hashlib
 import re
 import uuid
 from dataclasses import dataclass
@@ -83,11 +82,9 @@ async def index_documents(docs: list[dict], collection: str | None = None) -> di
     for doc in selected:
         doc_id, version = doc["document_id"], doc["version"]
         await db.execute(
-            "insert into documents (document_id, version, title, text, source_kind, sha256)"
-            " values (%s, %s, %s, %s, %s, %s) on conflict (document_id, version) do update set"
-            " title = excluded.title, text = excluded.text, sha256 = excluded.sha256, indexed_at = now()",
-            (doc_id, version, doc["title"], doc["text"], doc["source_kind"],
-             hashlib.sha256(doc["text"].encode()).hexdigest()),
+            "insert into documents (document_id, version, title, text, source_kind) values (%s, %s, %s, %s, %s)"
+            " on conflict (document_id, version) do update set title = excluded.title, text = excluded.text",
+            (doc_id, version, doc["title"], doc["text"], doc["source_kind"]),
         )
         chunks = split_chunks(doc["text"], cfg.chunk_chars, cfg.chunk_overlap_sentences)
         vectors = embed.embed_passages([(doc["title"], c.text) for c in chunks])

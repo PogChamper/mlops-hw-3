@@ -1,5 +1,4 @@
 import json
-import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,8 +19,8 @@ def load_env() -> dict[str, str]:
 
 
 ENV = load_env()
-APP_URL = os.environ.get("APP_URL", "http://127.0.0.1:8000")
-DOMAIN_URL = os.environ.get("DOMAIN_URL", "http://127.0.0.1:8001")
+APP_URL = "http://127.0.0.1:8000"
+DOMAIN_URL = "http://127.0.0.1:8001"
 PG_DSN = f"postgresql://nimbus:{ENV.get('POSTGRES_PASSWORD', '')}@127.0.0.1:55432/app"
 ADMIN = {"X-Admin-Token": ENV.get("ADMIN_TOKEN", "")}
 

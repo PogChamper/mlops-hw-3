@@ -34,7 +34,8 @@ def plan_tools(text: str) -> list[tuple[str, dict]]:
     if m := re.search(r"\bT\d+\b", text):
         return [("get_ticket", {"ticket_id": m.group(0)})]
     if "обращени" in lowered:
-        return [("create_ticket", {"service_id": "upload", "subject": text[:60], "description": text, "priority": "P2"})]
+        ticket = {"service_id": "upload", "subject": text[:60], "description": text, "priority": "P2"}
+        return [("create_ticket", ticket)]
     if any(w in lowered for w in ("сбой", "статус", "работает")):
         service = "auth" if "вход" in lowered else "upload"
         return [("get_account", {}), ("get_service_status", {"service_id": service})]
@@ -51,7 +52,8 @@ def summarize(tool_messages: list[dict]) -> str:
             parts.append(f"Инструмент вернул ошибку: {data['error']}.")
         elif "results" in data:
             hits = data["results"]
-            parts.append(f"Найдено фрагментов: {len(hits)}." + (f" [{hits[0]['document_id']}@v{hits[0]['version']}]" if hits else ""))
+            cite = f" [{hits[0]['document_id']}@v{hits[0]['version']}]" if hits else ""
+            parts.append(f"Найдено фрагментов: {len(hits)}.{cite}")
         elif "plan" in data:
             parts.append(f"Тариф организации: {data['plan']}.")
         elif "proposal_id" in data:
@@ -74,11 +76,9 @@ async def completions(request: Request):
 
     if directive == "429-once" and first:
         return JSONResponse({"error": "rate limited"}, status_code=429, headers={"Retry-After": "1"})
-    if directive == "429":
-        return JSONResponse({"error": "rate limited"}, status_code=429, headers={"Retry-After": "1"})
     if directive == "500-once" and first:
         return JSONResponse({"error": "upstream"}, status_code=500)
-    if directive == "hang" or (directive == "hang-once" and first):
+    if directive == "hang":
         await asyncio.sleep(600)
 
     tool_results = [m for m in after if m["role"] == "tool"]

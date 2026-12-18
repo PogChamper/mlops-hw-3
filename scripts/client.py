@@ -69,6 +69,10 @@ def confirm(http, user: str, session: str, proposal: str, key: str) -> None:
     print(f"[HTTP {resp.status_code}] {json.dumps(resp.json(), ensure_ascii=False)}")
 
 
+def show(resp) -> None:
+    print(json.dumps(resp.json(), ensure_ascii=False))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(usage=__doc__)
     ap.add_argument("--user", default="alice")
@@ -82,15 +86,16 @@ def main() -> None:
             case "chat", [session, text]:
                 chat(http, a.user, session, text)
             case "remember", [key, value]:
-                print(json.dumps(http.post("/v1/memory", json={"key": key, "value": value}, headers=h).json(), ensure_ascii=False))
+                show(http.post("/v1/memory", json={"key": key, "value": value}, headers=h))
             case "update", [key, value]:
-                print(json.dumps(http.put(f"/v1/memory/{key}", json={"value": value}, headers=h).json(), ensure_ascii=False))
+                show(http.put(f"/v1/memory/{key}", json={"value": value}, headers=h))
             case "forget", [key]:
-                print(json.dumps(http.delete(f"/v1/memory/{key}", headers=h).json(), ensure_ascii=False))
+                show(http.delete(f"/v1/memory/{key}", headers=h))
             case "memory", []:
-                print(json.dumps(http.get("/v1/memory", headers=h).json(), ensure_ascii=False, indent=1))
+                show(http.get("/v1/memory", headers=h))
             case "history", [session]:
-                for m in http.get(f"/v1/conversations/{conversation(http, a.user, session)}/messages", headers=h).json():
+                cid = conversation(http, a.user, session)
+                for m in http.get(f"/v1/conversations/{cid}/messages", headers=h).json():
                     print(f"{m['role']}: {m['content']}")
             case "confirm", [session, proposal] if a.key:
                 confirm(http, a.user, session, proposal, a.key)

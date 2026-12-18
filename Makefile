@@ -1,3 +1,4 @@
+SHELL := bash
 COMPOSE := docker compose
 RUN := uv run --frozen python -m
 CONFIG ?= baseline
@@ -41,7 +42,7 @@ switch:
 	$(COMPOSE) up -d --wait --no-deps --force-recreate app
 
 demo:
-	bash scripts/demo.sh 2>&1 | tee results/demo.log
+	set -o pipefail; bash scripts/demo.sh 2>&1 | tee results/demo.log
 
 trace:
 	$(RUN) scripts.trace $(ARGS)

@@ -1,5 +1,3 @@
-"""Load: N parallel clients, fixed request mix, a separate warmup, every measurement saved."""
-
 import argparse
 import json
 import statistics
@@ -52,7 +50,8 @@ def main() -> None:
     if not health["config"].startswith(f"{args.config}@"):
         raise SystemExit(f"agent runs {health['config']}, expected {args.config}")
     with client(DOMAIN_URL) as dom:
-        tokens = dom.post(f"/admin/spaces/load-{run_id.lower()}", json={}, headers=ADMIN).raise_for_status().json()["tokens"]
+        resp = dom.post(f"/admin/spaces/load-{run_id.lower()}", json={}, headers=ADMIN).raise_for_status()
+        tokens = resp.json()["tokens"]
 
     with ThreadPoolExecutor(args.concurrency) as pool:
         rows = list(pool.map(lambda n: one(http, tokens, n, True), range(args.warmup)))

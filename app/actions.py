@@ -37,7 +37,8 @@ async def propose(ident: Identity, conversation_id: uuid.UUID, request_id: uuid.
 
 async def get_proposal(ident: Identity, proposal_id: uuid.UUID) -> dict:
     row = await db.fetch_one(
-        "select * from proposals where id = %s and space = %s and user_id = %s", (proposal_id, ident.space, ident.user_id)
+        "select * from proposals where id = %s and space = %s and user_id = %s",
+        (proposal_id, ident.space, ident.user_id),
     )
     if row is None:
         raise HTTPException(404, "proposal not found")
@@ -45,10 +46,7 @@ async def get_proposal(ident: Identity, proposal_id: uuid.UUID) -> dict:
 
 
 async def confirm(ident: Identity, proposal_id: uuid.UUID, content_sha256: str, idempotency_key: str) -> dict:
-    """Idempotency scope: (space, user, key). Same key and proposal replays the result; another proposal gets 409.
-
-    Every call and every write attempt is appended to action_keys.attempts: this is the trace of the write.
-    """
+    """Idempotency scope: (space, user, key). Same key and proposal replays the result; another proposal gets 409."""
     prop = await get_proposal(ident, proposal_id)
     if content_sha256 != prop["content_sha256"]:
         raise HTTPException(409, "content hash does not match the proposal")
@@ -86,7 +84,8 @@ async def confirm(ident: Identity, proposal_id: uuid.UUID, content_sha256: str, 
             (Jsonb(ticket), ident.space, ident.user_id, idempotency_key),
         )
         await conn.execute(
-            "update proposals set status = 'confirmed', ticket_id = %s where id = %s", (ticket["ticket_id"], proposal_id)
+            "update proposals set status = 'confirmed', ticket_id = %s where id = %s",
+            (ticket["ticket_id"], proposal_id),
         )
     return {"ticket": ticket, "replayed": False}
 
@@ -111,7 +110,8 @@ async def create_remote(ident: Identity, prop: dict, attempts: list[dict]) -> di
         except httpx.TransportError as exc:
             attempts.append(event(f"response lost: {type(exc).__name__}"))
             continue
-        attempts.append(event(f"HTTP {resp.status_code}" + (" replay" if resp.headers.get("Idempotent-Replay") else "")))
+        replay = " replay" if resp.headers.get("Idempotent-Replay") else ""
+        attempts.append(event(f"HTTP {resp.status_code}{replay}"))
         if resp.status_code in (200, 201):
             return resp.json()
         if resp.status_code < 500:

@@ -1,4 +1,3 @@
-import os
 import uuid
 
 import httpx
@@ -8,7 +7,7 @@ from psycopg.rows import dict_row
 
 from scripts.common import ADMIN, DOMAIN_URL, PG_DSN, auth, chat
 
-SIM_URL = os.environ.get("SIM_APP_URL", "http://127.0.0.1:8090")
+SIM_URL = "http://127.0.0.1:8090"
 
 
 @pytest.fixture(scope="session")

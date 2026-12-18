@@ -186,7 +186,8 @@ async def execute(ctx: ToolContext, name: str, raw_args: str) -> ToolOutcome:
         args = args_model.model_validate(parsed)
     except ValidationError as exc:
         details = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'args'}: {e['msg']}" for e in exc.errors())
-        return ToolOutcome("rejected", parsed if isinstance(parsed, dict) else None, error=f"invalid_arguments: {details}")
+        args_seen = parsed if isinstance(parsed, dict) else None
+        return ToolOutcome("rejected", args_seen, error=f"invalid_arguments: {details}")
     try:
         async with asyncio.timeout(ctx.timeout_s):
             result = result_model.model_validate(await run(ctx, name, args)).model_dump(exclude_none=True)

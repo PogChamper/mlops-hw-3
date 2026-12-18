@@ -21,7 +21,8 @@ def ctx() -> tools.ToolContext:
     ("get_ticket", '{"ticket_id": "T200", "tenant_id": "borealis"}', "invalid_arguments"),
     ("get_account", '{"user_id": "boris"}', "invalid_arguments"),
     ("get_service_status", '{"service_id": "billing"}', "invalid_arguments"),
-    ("create_ticket", '{"service_id": "upload", "subject": "x", "description": "y", "priority": "P0"}', "invalid_arguments"),
+    ("create_ticket", '{"service_id": "upload", "subject": "x", "description": "y", "priority": "P0"}',
+     "invalid_arguments"),
 ])
 def test_tool_arguments_are_rejected_before_execution(name, args, error):
     outcome = asyncio.run(tools.execute(ctx(), name, args))

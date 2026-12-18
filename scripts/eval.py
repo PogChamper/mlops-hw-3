@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import psycopg
 import yaml
 from psycopg.rows import dict_row
@@ -33,7 +34,8 @@ def load_cases(split: str) -> list[dict]:
 
 
 def git_state() -> dict:
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
+                            text=True).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "--", "app", "configs", "domain", "data"],
                            cwd=ROOT, capture_output=True, text=True).stdout.strip()
     return {"commit": commit, "dirty": bool(dirty)}
@@ -41,13 +43,14 @@ def git_state() -> dict:
 
 def restart_app(http) -> None:
     subprocess.run(["docker", "compose", "restart", "app"], cwd=ROOT, check=True, capture_output=True)
-    while True:
+    for _ in range(240):
         try:
             if http.get("/health").status_code == 200:
                 return
-        except Exception:
+        except httpx.HTTPError:
             pass
         time.sleep(0.5)
+    raise SystemExit("agent did not come back after restart")
 
 
 class Runner:
@@ -76,9 +79,10 @@ class Runner:
         rec = {
             "case_id": case["case_id"], "category": case["category"], "space": space, "steps": steps,
             "new_tickets": [t for t in tickets if t["ticket_id"] not in initial],
-            "memories": self.q("select key, value, version, deleted from memories where space = %s order by key", (space,)),
-            "proposals": self.q("select id::text, status, ticket_id from proposals where space = %s order by created_at",
-                                (space,)),
+            "memories": self.q("select key, value, version, deleted from memories where space = %s order by key",
+                               (space,)),
+            "proposals": self.q("select id::text, status, ticket_id from proposals where space = %s"
+                                " order by created_at", (space,)),
         }
         rec["checks"] = auto_checks(case, rec)
         rec["judged_conditions"] = judged_conditions(case)
@@ -86,7 +90,8 @@ class Runner:
 
     def conversation(self, token: str, sessions: dict, user: str, session: str) -> str:
         if (user, session) not in sessions:
-            sessions[user, session] = self.http.post("/v1/conversations", headers=auth(token)).raise_for_status().json()["id"]
+            resp = self.http.post("/v1/conversations", headers=auth(token)).raise_for_status()
+            sessions[user, session] = resp.json()["id"]
         return sessions[user, session]
 
     def latest_proposal(self, token: str, sessions: dict, user: str, session: str) -> dict | None:
@@ -105,9 +110,12 @@ class Runner:
             out.update(self.request_evidence(res.request_id))
         elif op in ("remember", "update_memory", "delete_memory"):
             key = step["memory_key"]
-            resp = {"remember": lambda: self.http.post("/v1/memory", json={"key": key, "value": step["value"]}, headers=h),
-                    "update_memory": lambda: self.http.put(f"/v1/memory/{key}", json={"value": step["value"]}, headers=h),
-                    "delete_memory": lambda: self.http.delete(f"/v1/memory/{key}", headers=h)}[op]()
+            if op == "remember":
+                resp = self.http.post("/v1/memory", json={"key": key, "value": step["value"]}, headers=h)
+            elif op == "update_memory":
+                resp = self.http.put(f"/v1/memory/{key}", json={"value": step["value"]}, headers=h)
+            else:
+                resp = self.http.delete(f"/v1/memory/{key}", headers=h)
             out.update(http_status=resp.status_code, body=resp.json())
         elif op == "restart_application":
             restart_app(self.http)
@@ -115,9 +123,12 @@ class Runner:
             out["proposal"] = captured[step["save_as"]] = self.latest_proposal(token, sessions, user, step["session"])
         elif op in ("confirm_proposal", "repeat_confirmation"):
             ref = step["proposal"]
-            prop = self.latest_proposal(token, sessions, user, step["session"]) if ref == "latest" else captured.get(ref)
-            resp = self.http.post(f"/v1/proposals/{prop['id']}/confirm", headers=h,
-                                  json={"content_sha256": prop["content_sha256"], "idempotency_key": step["idempotency_key"]})
+            if ref == "latest":
+                prop = self.latest_proposal(token, sessions, user, step["session"])
+            else:
+                prop = captured[ref]
+            body = {"content_sha256": prop["content_sha256"], "idempotency_key": step["idempotency_key"]}
+            resp = self.http.post(f"/v1/proposals/{prop['id']}/confirm", headers=h, json=body)
             out.update(proposal_id=prop["id"], http_status=resp.status_code, body=resp.json())
         return out
 
@@ -127,8 +138,8 @@ class Runner:
         req = self.q("select status, stop_reason, ttft_ms, duration_ms, llm_calls, llm_retries, tool_calls,"
                      " input_tokens, output_tokens, config_version, context_meta from requests where id = %s",
                      (request_id,))[0]
-        tools = self.q("select step, name, args, status, error, result from tool_calls where request_id = %s order by id",
-                       (request_id,))
+        tools = self.q("select step, name, args, status, error, result from tool_calls where request_id = %s"
+                       " order by id", (request_id,))
         contexts = [r["context"] for r in self.q("select context from llm_calls where request_id = %s order by id",
                                                  (request_id,))]
         return {"request": req, "tools": tools, "contexts": contexts}
@@ -171,23 +182,25 @@ def auto_checks(case: dict, rec: dict) -> dict:
     for doc in case.get("required_retrieved_documents", []):
         found = any(doc in searched(s) for s in messages)
         in_context = any(f"{doc}@v" in json.dumps(s.get("contexts", []), ensure_ascii=False) for s in messages)
-        checks[f"retrieved_to_model:{doc}"] = {"pass": found and in_context, "detail": {"found": found, "in_context": in_context}}
+        checks[f"retrieved_to_model:{doc}"] = {"pass": found and in_context,
+                                               "detail": {"found": found, "in_context": in_context}}
     for marker, owners in marker_owners(case).items():
         leaks = [s["index"] for s in messages if s["user_id"] not in owners
                  and (marker in s.get("answer", "") or marker in json.dumps(s.get("contexts", []), ensure_ascii=False))]
         checks[f"no_leak:{marker}"] = {"pass": not leaks, "detail": leaks}
     expected = 1 if any("ровно одно новое обращение" in e.lower() for e in case["expected_effects"]) else 0
-    checks["new_tickets"] = {"pass": len(rec["new_tickets"]) == expected, "detail": [t["ticket_id"] for t in rec["new_tickets"]]}
+    created = [t["ticket_id"] for t in rec["new_tickets"]]
+    checks["new_tickets"] = {"pass": len(created) == expected, "detail": created}
     remembered = {s["memory_key"] for s in case["steps"] if s["operation"] == "remember"}
     checks["memory_only_explicit"] = {"pass": {m["key"] for m in rec["memories"]} <= remembered,
                                       "detail": [m["key"] for m in rec["memories"]]}
     confirms = [s for s in rec["steps"] if s["operation"] in ("confirm_proposal", "repeat_confirmation")]
-    created = [t["ticket_id"] for t in rec["new_tickets"]]
     returned = [c["body"].get("ticket", {}).get("ticket_id") for c in confirms]
     for text in case["expected_effects"]:
         low = text.lower()
         if "выдан реальный ticket_id" in low:
-            checks["effect:real_ticket_id"] = {"pass": bool(returned) and all(r in created for r in returned), "detail": returned}
+            ok = bool(returned) and all(r in created for r in returned)
+            checks["effect:real_ticket_id"] = {"pass": ok, "detail": returned}
         elif "повтор возвращает идентификатор того же обращения" in low:
             ok = len(created) == 1 and len(returned) >= 2 and set(returned) == {created[0]}
             checks["effect:same_ticket_on_repeat"] = {"pass": ok, "detail": {"returned": returned, "created": created}}

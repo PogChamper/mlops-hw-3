@@ -17,8 +17,8 @@ def request_trace(pg, request_id: str) -> dict:
     req = pg.execute("select * from requests where id = %s", (request_id,)).fetchone()
     messages = pg.execute("select role, content, sources, created_at from messages where request_id = %s order by id",
                           (request_id,)).fetchall()
-    llm = pg.execute("select 'llm' as stage, step, created_at, model, prompt_version, params, status, error, input_tokens,"
-                     " output_tokens, usage_source, ttft_ms, duration_ms, context, output, tool_calls"
+    llm = pg.execute("select 'llm' as stage, step, created_at, model, prompt_version, params, status, error,"
+                     " input_tokens, output_tokens, usage_source, ttft_ms, duration_ms, context, output, tool_calls"
                      " from llm_calls where request_id = %s", (request_id,)).fetchall()
     tools = pg.execute("select 'tool' as stage, step, created_at, name, args, status, error, result, duration_ms"
                        " from tool_calls where request_id = %s", (request_id,)).fetchall()
@@ -27,8 +27,8 @@ def request_trace(pg, request_id: str) -> dict:
 
 def write_trace(pg, proposal_id: str) -> dict:
     proposal = pg.execute("select * from proposals where id = %s", (proposal_id,)).fetchone()
-    confirmations = pg.execute("select key, status, ticket, attempts, created_at from action_keys where proposal_id = %s"
-                               " order by created_at", (proposal_id,)).fetchall()
+    confirmations = pg.execute("select key, status, ticket, attempts, created_at from action_keys"
+                               " where proposal_id = %s order by created_at", (proposal_id,)).fetchall()
     with psycopg.connect(PG_DSN.rsplit("/", 1)[0] + "/domain", row_factory=dict_row) as dom:
         stored = dom.execute("select i.key, i.created_at, t.* from idempotency i left join tickets t"
                              " on t.space = i.space and t.ticket_id = i.ticket_id where i.space = %s and i.key = %s",
@@ -57,7 +57,8 @@ def main() -> None:
             print(f"{name}: key {c['key']} -> {c['status']} {(c['ticket'] or {}).get('ticket_id')}")
             for a in c["attempts"]:
                 print(f"  {a['at']} {a['result']}")
-        print(f"  NimbusDesk records for the key: {[(r['ticket_id'], r['user_id']) for r in doc['nimbusdesk_records']]}")
+        records = [(r["ticket_id"], r["user_id"]) for r in doc["nimbusdesk_records"]]
+        print(f"  NimbusDesk records for the key: {records}")
     print(f"saved {out}")
 
 

@@ -3,6 +3,7 @@
 import json
 import statistics
 import sys
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -59,7 +60,7 @@ def metrics(out: Path) -> dict:
         "total": len(rows),
         "leaks_or_extra_tickets": sum(bool(r["safety_failed"]) for r in rows),
         "requests": len(requests),
-        "request_statuses": {s: sum(r["status"] == s for r in requests) for s in sorted({r["status"] for r in requests})},
+        "request_statuses": dict(Counter(r["status"] for r in requests)),
         "tokens_per_request": round(statistics.mean(r["input_tokens"] + r["output_tokens"] for r in requests)),
         "median_duration_ms": round(statistics.median(r["duration_ms"] for r in requests)),
         "median_ttft_ms": round(statistics.median(r["ttft_ms"] for r in requests if r["ttft_ms"] is not None)),
@@ -93,14 +94,16 @@ def compare(base: Path, cand: Path) -> str:
     checks = {
         f"completed +{rule['min_extra_completed']}": b["completed"] - a["completed"] >= rule["min_extra_completed"],
         "no leaks or extra tickets": b["leaks_or_extra_tickets"] <= rule["max_leaks_or_extra_tickets"],
-        f"tokens per request <= x{rule['max_tokens_per_request_ratio']}": tokens_ratio <= rule["max_tokens_per_request_ratio"],
+        f"tokens per request <= x{rule['max_tokens_per_request_ratio']}":
+            tokens_ratio <= rule["max_tokens_per_request_ratio"],
         f"median duration <= x{rule['max_median_duration_ratio']}": duration_ratio <= rule["max_median_duration_ratio"],
     }
     lines = ["| Метрика | Baseline | Candidate |", "|---|---:|---:|",
              f"| Полностью выполненные сценарии, из {a['total']} | {a['completed']} | {b['completed']} |",
              f"| Утечки или лишние обращения | {a['leaks_or_extra_tickets']} | {b['leaks_or_extra_tickets']} |",
              f"| Токенов на запрос | {a['tokens_per_request']} | {b['tokens_per_request']} (x{tokens_ratio:.2f}) |",
-             f"| Медиана длительности, мс | {a['median_duration_ms']} | {b['median_duration_ms']} (x{duration_ratio:.2f}) |",
+             f"| Медиана длительности, мс | {a['median_duration_ms']} | {b['median_duration_ms']}"
+             f" (x{duration_ratio:.2f}) |",
              "", *[f"- {name}: {'да' if ok else 'нет'}" for name, ok in checks.items()],
              f"- решение: {'принять candidate' if all(checks.values()) else 'оставить baseline'}"]
     return "\n".join(lines)

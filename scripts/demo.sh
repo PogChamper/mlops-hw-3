@@ -3,7 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
-unset all_proxy ALL_PROXY
 
 c() { printf '\n$ python -m scripts.client %s\n' "$*"; uv run --frozen python -m scripts.client "$@"; }
 
@@ -20,7 +19,7 @@ c confirm demo latest --key "demo-$run-1"
 c confirm demo latest --key "demo-$run-1"
 
 printf '\n$ NimbusDesk fault: store the next ticket, then drop 3 responses\n'
-curl -s --noproxy '*' -X POST http://127.0.0.1:8001/admin/spaces/main/faults -H "X-Admin-Token: $ADMIN_TOKEN" \
+curl -s -X POST http://127.0.0.1:8001/admin/spaces/main/faults -H "X-Admin-Token: $ADMIN_TOKEN" \
   -H 'Content-Type: application/json' -d '{"kind": "lost_write_response", "count": 3}'
 echo
 c chat demo "Подготовь еще одно обращение: поиск не находит файл report.csv."

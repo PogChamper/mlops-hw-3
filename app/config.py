@@ -13,7 +13,7 @@ CONFIG_DIR = ROOT / "configs"
 class ModelCfg(BaseModel):
     id: str
     temperature: float
-    seed: int | None = None
+    seed: int
     max_output_tokens: int
 
 
@@ -95,10 +95,9 @@ def index_config() -> IndexCfg:
 
 
 class Env:
-    database_url = os.environ.get("APP_DATABASE_URL", "postgresql://app@localhost:5432/app")
-    qdrant_url = os.environ.get("QDRANT_URL", "http://localhost:6333")
-    domain_url = os.environ.get("DOMAIN_URL", "http://localhost:8001")
-    llm_base_url = os.environ.get("LLM_BASE_URL", "https://api.vsellm.ru/v1")
+    database_url = os.environ.get("APP_DATABASE_URL", "")
+    qdrant_url = os.environ.get("QDRANT_URL", "")
+    domain_url = os.environ.get("DOMAIN_URL", "")
+    llm_base_url = os.environ.get("LLM_BASE_URL", "")
     llm_api_key = os.environ.get("LLM_API_KEY", "")
     admin_token = os.environ.get("ADMIN_TOKEN", "")
-    fault_injection = os.environ.get("FAULT_INJECTION") == "1"

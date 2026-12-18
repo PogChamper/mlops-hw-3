@@ -5,8 +5,6 @@ create table if not exists documents (
     title text not null,
     text text not null,
     source_kind text not null,
-    sha256 text not null,
-    indexed_at timestamptz not null default now(),
     primary key (document_id, version)
 );
 

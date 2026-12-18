@@ -1,9 +1,12 @@
 """Contracts and failure handling of the running stack with the LLM simulator. No paid calls."""
 
+import json
 import subprocess
 import threading
 import time
 import uuid
+
+import httpx
 
 from scripts.common import ADMIN, ROOT, auth
 
@@ -17,7 +20,6 @@ def confirm(space, prop: dict, key: str, user: str = "alice"):
                            json={"content_sha256": prop["content_sha256"], "idempotency_key": key})
 
 
-# Streaming and request state
 
 def test_stream_separates_service_events_from_answer_text(space):
     r = space.chat("Сколько дней хранится корзина на Team?")
@@ -59,7 +61,7 @@ def test_client_disconnect_stops_the_agent_and_keeps_the_partial_answer_out_of_h
         request_id = None
         for line in resp.iter_lines():
             if line.startswith("data:") and request_id is None:
-                request_id = line.split('"request_id": "')[1].split('"')[0]
+                request_id = json.loads(line[5:])["request_id"]
             if line.startswith("event: text"):
                 break
     time.sleep(1.5)
@@ -68,7 +70,6 @@ def test_client_disconnect_stops_the_agent_and_keeps_the_partial_answer_out_of_h
     assert space.http.get(f"/v1/conversations/{cid}/messages", headers=space.h("alice")).json() == []
 
 
-# Failures of the model and of dependencies
 
 def test_llm_429_and_5xx_are_retried(space):
     for directive in ("429-once", "500-once"):
@@ -128,7 +129,6 @@ def test_vector_store_outage_ends_with_a_clear_state(space):
     assert req["context_meta"]["memory_error"].startswith("memory_index_unavailable")
 
 
-# Access
 
 def test_unauthenticated_and_foreign_conversations_are_refused(space, http):
     assert http.post("/v1/conversations").status_code == 401
@@ -137,7 +137,8 @@ def test_unauthenticated_and_foreign_conversations_are_refused(space, http):
     r = space.chat("Привет", user="boris", conversation=cid)
     assert http.get(f"/v1/conversations/{cid}/messages", headers=space.h("alice")).status_code == 404
     assert http.get(f"/v1/requests/{r.request_id}", headers=space.h("alice")).status_code == 404
-    assert http.post(f"/v1/conversations/{cid}/messages", json={"text": "x"}, headers=space.h("alice")).status_code == 404
+    resp = http.post(f"/v1/conversations/{cid}/messages", json={"text": "x"}, headers=space.h("alice"))
+    assert resp.status_code == 404
 
 
 def test_only_own_tickets_are_visible(space, dom):
@@ -150,7 +151,6 @@ def test_only_own_tickets_are_visible(space, dom):
     assert "PRIVATE-BOREALIS-271" not in r.answer + space.model_context(r.request_id)
 
 
-# Knowledge index
 
 def test_index_holds_current_public_documents_and_follows_updates(http):
     coll = f"test_{uuid.uuid4().hex[:8]}"
@@ -159,8 +159,13 @@ def test_index_holds_current_public_documents_and_follows_updates(http):
           doc | {"document_id": "probe_tenant", "version": 1, "status": "current", "scope": "tenant",
                  "tenant_id": "aurora", "text": "Пробное правило организации."},
           doc | {"document_id": "probe_old", "version": 1, "status": "obsolete", "text": "Пробный старый лимит."}]
-    index = lambda docs: http.post("/admin/index", json={"documents": docs, "collection": coll}, headers=ADMIN).json()
-    search = lambda: http.post("/admin/search", json={"query": "пробный лимит", "collection": coll}, headers=ADMIN).json()
+
+    def index(docs: list[dict]) -> dict:
+        return http.post("/admin/index", json={"documents": docs, "collection": coll}, headers=ADMIN).json()
+
+    def search() -> dict:
+        return http.post("/admin/search", json={"query": "пробный лимит", "collection": coll}, headers=ADMIN).json()
+
     assert index(v1)["points_total"] == 1
     assert index(v1)["points_total"] == 1
     assert [(h["document_id"], h["version"]) for h in search()["results"]] == [("probe", 1)]
@@ -174,10 +179,10 @@ def test_index_holds_current_public_documents_and_follows_updates(http):
 def test_main_index_has_no_tenant_or_operator_documents(http):
     hits = http.post("/admin/search", json={"query": "внутренняя очередь эскалации и правило организации"},
                      headers=ADMIN).json()["results"]
+    assert hits
     assert not {"aurora_rules", "borealis_rules", "aurora_operator_note"} & {h["document_id"] for h in hits}
 
 
-# Memory
 
 def test_memory_save_update_delete_and_stale_index(space, http):
     h = space.h("alice")
@@ -185,7 +190,8 @@ def test_memory_save_update_delete_and_stale_index(space, http):
     assert http.post("/v1/memory", json={"key": "client_os", "value": "Linux Mint 21"}, headers=h).status_code == 409
     assert http.put("/v1/memory/client_os", json={"value": "macOS 15"}, headers=h).json()["version"] == 2
     r = space.chat("Для какой ОС мне нужны инструкции?")
-    assert [(f["key"], f["version"]) for f in space.request(r.request_id)["context_meta"]["memory_facts"]] == [("client_os", 2)]
+    facts = space.request(r.request_id)["context_meta"]["memory_facts"]
+    assert [(f["key"], f["version"]) for f in facts] == [("client_os", 2)]
     context = space.model_context(r.request_id)
     assert "macOS 15" in context and "Linux Mint 21" not in context
     space.app_fault("stale_vector_memory")
@@ -204,7 +210,6 @@ def test_memory_of_another_user_never_reaches_the_context(space, http):
     assert "BORIS-ONLY-1" not in space.model_context(r.request_id)
 
 
-# Confirmation and write idempotency
 
 def test_ticket_is_created_only_by_confirming_that_exact_proposal(space):
     p = proposal(space.chat("Подготовь обращение: загрузка медленная"))
@@ -239,6 +244,12 @@ def test_lost_write_response_is_recovered_with_one_ticket(space, pg):
     assert [a["result"] for a in attempts] == ["response lost: RemoteProtocolError"] * 3 + ["HTTP 200 replay"]
 
 
+def test_reseed_keeps_new_tickets(space):
+    assert confirm(space, proposal(space.chat("Подготовь обращение: загрузка медленная")), "r1").status_code == 200
+    space.dom.post(f"/admin/spaces/{space.name}", json={"tokens": space.tokens}, headers=ADMIN).raise_for_status()
+    assert len(space.tickets()) == 4
+
+
 def test_nimbusdesk_write_idempotency_contract(space, dom):
     body = {"service_id": "upload", "subject": "Тест", "description": "Описание", "priority": "P3"}
     h = space.h("alice") | {"Idempotency-Key": "domain-key-1"}
@@ -250,7 +261,6 @@ def test_nimbusdesk_write_idempotency_contract(space, dom):
     assert dom.post("/v1/tickets", json=body, headers=space.h("alice")).status_code == 400
 
 
-# Persistence
 
 def test_restart_keeps_dialogs_and_memory(space, http):
     cid = space.conversation()
@@ -261,7 +271,10 @@ def test_restart_keeps_dialogs_and_memory(space, http):
         try:
             if http.get("/health").status_code == 200:
                 break
-        except Exception:
-            time.sleep(0.5)
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.5)
+    else:
+        raise AssertionError("app-sim did not come back after restart")
     assert len(http.get(f"/v1/conversations/{cid}/messages", headers=space.h("alice")).json()) == 2
     assert http.get("/v1/memory", headers=space.h("alice")).json()[0]["value"] == "кратко"
